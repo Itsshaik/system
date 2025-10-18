@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Encrypted Chat</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f5f7fa;
+            height: 100vh;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            font-size: 24px;
+        }
+        
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .logout-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: background 0.3s;
+        }
+        
+        .logout-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 40px auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .user-list-header {
+            background: #f8f9fa;
+            padding: 20px;
+            border-bottom: 2px solid #e1e8ed;
+        }
+        
+        .user-list-header h2 {
+            color: #333;
+        }
+        
+        .user-list {
+            list-style: none;
+        }
+        
+        .user-item {
+            padding: 15px 20px;
+            border-bottom: 1px solid #e1e8ed;
+            transition: background 0.2s;
+        }
+        
+        .user-item:hover {
+            background: #f8f9fa;
+        }
+        
+        .user-item a {
+            color: #333;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 500;
+        }
+        
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+        }
+        
+        .empty-state {
+            padding: 60px 20px;
+            text-align: center;
+            color: #666;
+        }
+        
+        .encryption-status {
+            background: #d4edda;
+            color: #155724;
+            padding: 10px 20px;
+            text-align: center;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔒 Encrypted Chat</h1>
+        <div class="user-info">
+            <span>Logged in as <strong>{{ user.username }}</strong></span>
+            <form method="post" action="{% url 'logout' %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="logout-btn">Logout</button>
+            </form>
+        </div>
+    </div>
+    
+    <div class="container">
+        <div class="encryption-status" id="encryption-status">
+            ⏳ Initializing encryption keys...
+        </div>
+        
+        <div class="user-list-header">
+            <h2>Select a user to start chatting</h2>
+        </div>
+        
+        {% if users %}
+        <ul class="user-list">
+            {% for other_user in users %}
+            <li class="user-item">
+                <a href="{% url 'chat:chat_room' other_user.username %}">
+                    <div class="user-avatar">{{ other_user.username|slice:":1"|upper }}</div>
+                    <span>{{ other_user.username }}</span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <p>No other users registered yet.</p>
+            <p>Register more accounts to start chatting!</p>
+        </div>
+        {% endif %}
+    </div>
+    
+    <script type="module">
+        import * as SignalClient from 'https://cdn.jsdelivr.net/npm/@signalapp/libsignal-client@0.53.0/+esm';
+        
+        async function initializeKeys() {
+            try {
+                const dbName = 'signal-keys-{{ user.username }}';
+                const db = await openDatabase(dbName);
+                
+                let identityKey = await getFromDB(db, 'identityKey');
+                let registrationId = await getFromDB(db, 'registrationId');
+                
+                if (!identityKey || !registrationId) {
+                    identityKey = SignalClient.IdentityKeyPair.generate();
+                    registrationId = Math.floor(Math.random() * 16384);
+                    
+                    await saveToIDB(db, 'identityKey', Array.from(identityKey.serialize()));
+                    await saveToIDB(db, 'registrationId', registrationId);
+                }
+                
+                const preKeys = [];
+                for (let i = 1; i <= 10; i++) {
+                    const preKey = SignalClient.PrivateKey.generate();
+                    await saveToIDB(db, `prekey-${i}`, Array.from(preKey.serialize()));
+                    preKeys.push({
+                        keyId: i,
+                        publicKey: btoa(String.fromCharCode(...preKey.getPublicKey().serialize()))
+                    });
+                }
+                
+                const signedPreKey = SignalClient.PrivateKey.generate();
+                await saveToIDB(db, 'signedPreKey-1', Array.from(signedPreKey.serialize()));
+                
+                const identityKeyPair = typeof identityKey === 'object' && identityKey.serialize ? 
+                    identityKey : SignalClient.IdentityKeyPair.deserialize(new Uint8Array(identityKey));
+                
+                const signedPreKeyPublic = signedPreKey.getPublicKey().serialize();
+                const signature = identityKeyPair.sign(signedPreKeyPublic);
+                
+                const keyBundle = {
+                    identityKey: btoa(String.fromCharCode(...identityKeyPair.publicKey.serialize())),
+                    registrationId: registrationId,
+                    preKeys: preKeys,
+                    signedPreKey: {
+                        keyId: 1,
+                        publicKey: btoa(String.fromCharCode(...signedPreKeyPublic)),
+                        signature: btoa(String.fromCharCode(...signature))
+                    }
+                };
+                
+                const response = await fetch('/chat/api/upload-keys/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify(keyBundle)
+                });
+                
+                if (response.ok) {
+                    document.getElementById('encryption-status').innerHTML = '✅ End-to-end encryption active';
+                } else {
+                    document.getElementById('encryption-status').innerHTML = '⚠️ Encryption setup failed';
+                }
+            } catch (error) {
+                console.error('Key initialization error:', error);
+                document.getElementById('encryption-status').innerHTML = '❌ Encryption error: ' + error.message;
+            }
+        }
+        
+        function openDatabase(dbName) {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 1);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => resolve(request.result);
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('keys')) {
+                        db.createObjectStore('keys');
+                    }
+                };
+            });
+        }
+        
+        function saveToIDB(db, key, value) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['keys'], 'readwrite');
+                const store = transaction.objectStore('keys');
+                const request = store.put(value, key);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+        
+        function getFromDB(db, key) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['keys'], 'readonly');
+                const store = transaction.objectStore('keys');
+                const request = store.get(key);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+        
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+        
+        initializeKeys();
+    </script>
+</body>
+</html>

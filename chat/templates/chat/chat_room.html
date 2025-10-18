@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat with {{ other_user.username }}</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f5f7fa;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .back-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        
+        .chat-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 250px;
+            background: white;
+            border-right: 1px solid #e1e8ed;
+            overflow-y: auto;
+        }
+        
+        .sidebar-header {
+            padding: 15px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e1e8ed;
+            font-weight: 600;
+        }
+        
+        .user-list {
+            list-style: none;
+        }
+        
+        .user-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .user-item:hover {
+            background: #f8f9fa;
+        }
+        
+        .user-item.active {
+            background: #e7f3ff;
+        }
+        
+        .user-item a {
+            color: #333;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .user-avatar-small {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+        }
+        
+        .chat-header {
+            padding: 15px 20px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e1e8ed;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+        }
+        
+        .encryption-badge {
+            margin-left: auto;
+            background: #d4edda;
+            color: #155724;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #fafbfc;
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .message.sent {
+            align-items: flex-end;
+        }
+        
+        .message.received {
+            align-items: flex-start;
+        }
+        
+        .message-bubble {
+            max-width: 60%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            word-wrap: break-word;
+        }
+        
+        .message.sent .message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .message.received .message-bubble {
+            background: white;
+            color: #333;
+            border: 1px solid #e1e8ed;
+        }
+        
+        .message-time {
+            font-size: 11px;
+            color: #999;
+            margin-top: 4px;
+            padding: 0 8px;
+        }
+        
+        .message-input-area {
+            padding: 15px 20px;
+            background: white;
+            border-top: 2px solid #e1e8ed;
+            display: flex;
+            gap: 10px;
+        }
+        
+        #message-input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid #e1e8ed;
+            border-radius: 25px;
+            font-size: 14px;
+            font-family: inherit;
+            outline: none;
+        }
+        
+        #message-input:focus {
+            border-color: #667eea;
+        }
+        
+        #send-button {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        #send-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+        
+        #send-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .status-message {
+            text-align: center;
+            padding: 10px;
+            background: #fff3cd;
+            color: #856404;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <a href="{% url 'chat:index' %}" class="back-btn">← Back</a>
+            <h1>🔒 Encrypted Chat</h1>
+        </div>
+        <span>Logged in as <strong>{{ user.username }}</strong></span>
+    </div>
+    
+    <div class="chat-container">
+        <div class="sidebar">
+            <div class="sidebar-header">Contacts</div>
+            <ul class="user-list">
+                {% for u in users %}
+                <li class="user-item {% if u.username == other_user.username %}active{% endif %}">
+                    <a href="{% url 'chat:chat_room' u.username %}">
+                        <div class="user-avatar-small">{{ u.username|slice:":1"|upper }}</div>
+                        <span>{{ u.username }}</span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        
+        <div class="chat-area">
+            <div class="chat-header">
+                <div class="user-avatar">{{ other_user.username|slice:":1"|upper }}</div>
+                <h2>{{ other_user.username }}</h2>
+                <span class="encryption-badge" id="encryption-status">⏳ Initializing...</span>
+            </div>
+            
+            <div class="status-message" id="status-message" style="display: none;"></div>
+            
+            <div class="messages-container" id="messages-container">
+                {% for msg in messages %}
+                <div class="message {% if msg.sender == user %}sent{% else %}received{% endif %}" 
+                     data-encrypted="{{ msg.encrypted_content }}" 
+                     data-type="{{ msg.message_type }}"
+                     data-sender="{{ msg.sender.username }}">
+                    <div class="message-bubble">Decrypting...</div>
+                    <div class="message-time">{{ msg.timestamp|date:"h:i A" }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            
+            <div class="message-input-area">
+                <input type="text" id="message-input" placeholder="Type a message..." disabled>
+                <button id="send-button" disabled>Send</button>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        import * as SignalClient from 'https://cdn.jsdelivr.net/npm/@signalapp/libsignal-client@0.53.0/+esm';
+        
+        const currentUser = '{{ user.username }}';
+        const otherUser = '{{ other_user.username }}';
+        let chatSocket = null;
+        let sessionCipher = null;
+        let db = null;
+        
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${window.location.host}/ws/chat/`;
+        
+        async function initializeEncryption() {
+            try {
+                db = await openDatabase(`signal-keys-${currentUser}`);
+                
+                const identityKeyData = await getFromDB(db, 'identityKey');
+                const registrationId = await getFromDB(db, 'registrationId');
+                
+                if (!identityKeyData) {
+                    throw new Error('Identity key not found. Please go back to home page.');
+                }
+                
+                await initializeWebSocket();
+                await setupSession();
+                await decryptExistingMessages();
+                
+                document.getElementById('encryption-status').innerHTML = '🔒 End-to-end encrypted';
+                document.getElementById('message-input').disabled = false;
+                document.getElementById('send-button').disabled = false;
+                
+            } catch (error) {
+                console.error('Encryption initialization error:', error);
+                document.getElementById('encryption-status').innerHTML = '❌ Error';
+                showStatus('Encryption setup failed: ' + error.message);
+            }
+        }
+        
+        async function setupSession() {
+            const sessionExists = await getFromDB(db, `session-${otherUser}`);
+            
+            if (!sessionExists) {
+                const response = await fetch(`/chat/api/prekey-bundle/${otherUser}/`);
+                if (!response.ok) {
+                    throw new Error('Failed to get recipient keys');
+                }
+                const bundle = await response.json();
+                
+                const identityKeyData = await getFromDB(db, 'identityKey');
+                const identityKey = SignalClient.IdentityKeyPair.deserialize(new Uint8Array(identityKeyData));
+                
+                const remoteIdentityKey = SignalClient.PublicKey.deserialize(
+                    new Uint8Array(atob(bundle.identityKey).split('').map(c => c.charCodeAt(0)))
+                );
+                
+                const remotePreKey = SignalClient.PublicKey.deserialize(
+                    new Uint8Array(atob(bundle.preKey.publicKey).split('').map(c => c.charCodeAt(0)))
+                );
+                
+                const remoteSignedPreKey = SignalClient.PublicKey.deserialize(
+                    new Uint8Array(atob(bundle.signedPreKey.publicKey).split('').map(c => c.charCodeAt(0)))
+                );
+                
+                const preKeyBundle = SignalClient.PreKeyBundle.new(
+                    bundle.registrationId,
+                    1,
+                    bundle.preKey.keyId,
+                    remotePreKey,
+                    bundle.signedPreKey.keyId,
+                    remoteSignedPreKey,
+                    new Uint8Array(atob(bundle.signedPreKey.signature).split('').map(c => c.charCodeAt(0))),
+                    remoteIdentityKey
+                );
+                
+                const sessionRecord = await SignalClient.processPreKeyBundle(
+                    preKeyBundle,
+                    SignalClient.ProtocolAddress.new(otherUser, 1),
+                    new SimpleSessionStore(db),
+                    new SimpleIdentityKeyStore(db, identityKey)
+                );
+                
+                await saveToIDB(db, `session-${otherUser}`, Array.from(sessionRecord.serialize()));
+            }
+        }
+        
+        async function encryptMessage(plaintext) {
+            const identityKeyData = await getFromDB(db, 'identityKey');
+            const identityKey = SignalClient.IdentityKeyPair.deserialize(new Uint8Array(identityKeyData));
+            
+            const sessionData = await getFromDB(db, `session-${otherUser}`);
+            const sessionRecord = SignalClient.SessionRecord.deserialize(new Uint8Array(sessionData));
+            
+            const message = await SignalClient.signalEncrypt(
+                new TextEncoder().encode(plaintext),
+                SignalClient.ProtocolAddress.new(otherUser, 1),
+                new SimpleSessionStore(db, sessionRecord),
+                new SimpleIdentityKeyStore(db, identityKey)
+            );
+            
+            await saveToIDB(db, `session-${otherUser}`, Array.from(sessionRecord.serialize()));
+            
+            return {
+                type: message.type(),
+                body: btoa(String.fromCharCode(...message.serialize()))
+            };
+        }
+        
+        async function decryptMessage(encryptedBody, messageType, senderUsername) {
+            try {
+                const identityKeyData = await getFromDB(db, 'identityKey');
+                const identityKey = SignalClient.IdentityKeyPair.deserialize(new Uint8Array(identityKeyData));
+                
+                let sessionData = await getFromDB(db, `session-${senderUsername}`);
+                let sessionRecord;
+                
+                if (sessionData) {
+                    sessionRecord = SignalClient.SessionRecord.deserialize(new Uint8Array(sessionData));
+                } else {
+                    sessionRecord = SignalClient.SessionRecord.newFresh();
+                }
+                
+                const ciphertext = new Uint8Array(atob(encryptedBody).split('').map(c => c.charCodeAt(0)));
+                
+                let message;
+                if (messageType === 3) {
+                    message = SignalClient.PreKeySignalMessage.deserialize(ciphertext);
+                } else {
+                    message = SignalClient.SignalMessage.deserialize(ciphertext);
+                }
+                
+                const plaintext = await SignalClient.signalDecrypt(
+                    message,
+                    SignalClient.ProtocolAddress.new(senderUsername, 1),
+                    new SimpleSessionStore(db, sessionRecord),
+                    new SimpleIdentityKeyStore(db, identityKey)
+                );
+                
+                await saveToIDB(db, `session-${senderUsername}`, Array.from(sessionRecord.serialize()));
+                
+                return new TextDecoder().decode(plaintext);
+            } catch (error) {
+                console.error('Decryption error:', error);
+                return '[Decryption failed]';
+            }
+        }
+        
+        async function decryptExistingMessages() {
+            const messages = document.querySelectorAll('.message[data-encrypted]');
+            for (const msgEl of messages) {
+                const encrypted = msgEl.dataset.encrypted;
+                const type = parseInt(msgEl.dataset.type);
+                const sender = msgEl.dataset.sender;
+                
+                const plaintext = await decryptMessage(encrypted, type, sender);
+                msgEl.querySelector('.message-bubble').textContent = plaintext;
+            }
+        }
+        
+        async function initializeWebSocket() {
+            return new Promise((resolve, reject) => {
+                chatSocket = new WebSocket(wsUrl);
+                
+                chatSocket.onopen = () => {
+                    console.log('WebSocket connected');
+                    resolve();
+                };
+                
+                chatSocket.onerror = (error) => {
+                    console.error('WebSocket error:', error);
+                    reject(error);
+                };
+                
+                chatSocket.onmessage = async (e) => {
+                    const data = JSON.parse(e.data);
+                    
+                    if (data.type === 'new_message' && data.message.sender === otherUser) {
+                        const plaintext = await decryptMessage(
+                            data.message.encrypted_content,
+                            data.message.message_type,
+                            data.message.sender
+                        );
+                        
+                        addMessageToUI(plaintext, 'received', new Date(data.message.timestamp));
+                    }
+                };
+                
+                chatSocket.onclose = () => {
+                    console.log('WebSocket closed');
+                    showStatus('Connection lost. Please refresh the page.');
+                };
+            });
+        }
+        
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            try {
+                const encrypted = await encryptMessage(message);
+                
+                chatSocket.send(JSON.stringify({
+                    type: 'chat_message',
+                    recipient: otherUser,
+                    encrypted_content: encrypted.body,
+                    message_type: encrypted.type
+                }));
+                
+                addMessageToUI(message, 'sent', new Date());
+                input.value = '';
+            } catch (error) {
+                console.error('Send error:', error);
+                showStatus('Failed to send message: ' + error.message);
+            }
+        }
+        
+        function addMessageToUI(text, type, timestamp) {
+            const container = document.getElementById('messages-container');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            
+            const bubble = document.createElement('div');
+            bubble.className = 'message-bubble';
+            bubble.textContent = text;
+            
+            const time = document.createElement('div');
+            time.className = 'message-time';
+            time.textContent = new Date(timestamp).toLocaleTimeString('en-US', { 
+                hour: 'numeric', 
+                minute: '2-digit' 
+            });
+            
+            messageDiv.appendChild(bubble);
+            messageDiv.appendChild(time);
+            container.appendChild(messageDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        function showStatus(message) {
+            const statusEl = document.getElementById('status-message');
+            statusEl.textContent = message;
+            statusEl.style.display = 'block';
+        }
+        
+        class SimpleSessionStore {
+            constructor(db, sessionRecord = null) {
+                this.db = db;
+                this.sessionRecord = sessionRecord;
+            }
+            
+            async loadSession(address) {
+                return this.sessionRecord || null;
+            }
+            
+            async storeSession(address, record) {
+                this.sessionRecord = record;
+            }
+        }
+        
+        class SimpleIdentityKeyStore {
+            constructor(db, identityKey) {
+                this.db = db;
+                this.identityKey = identityKey;
+            }
+            
+            async getIdentityKey() {
+                return this.identityKey.publicKey;
+            }
+            
+            async getLocalRegistrationId() {
+                return await getFromDB(this.db, 'registrationId');
+            }
+            
+            async isTrustedIdentity(address, identityKey, direction) {
+                return true;
+            }
+            
+            async saveIdentity(address, identityKey) {
+                return true;
+            }
+        }
+        
+        function openDatabase(dbName) {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 1);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => resolve(request.result);
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('keys')) {
+                        db.createObjectStore('keys');
+                    }
+                };
+            });
+        }
+        
+        function saveToIDB(db, key, value) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['keys'], 'readwrite');
+                const store = transaction.objectStore('keys');
+                const request = store.put(value, key);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+        
+        function getFromDB(db, key) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['keys'], 'readonly');
+                const store = transaction.objectStore('keys');
+                const request = store.get(key);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+        
+        document.getElementById('send-button').addEventListener('click', sendMessage);
+        document.getElementById('message-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+        
+        initializeEncryption();
+    </script>
+</body>
+</html>
